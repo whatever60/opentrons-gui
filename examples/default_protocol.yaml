@@ -1,0 +1,36 @@
+metadata:
+  name: "Standard 3-Step PCR"
+  description: "Generic amplification protocol"
+  author: "opentron-gui"
+  version: "v1.0.0"
+settings:
+  lid_temperature: 105
+  volume: 20
+schedule:
+  - type: step
+    label: "Initial Denaturation"
+    temperature: 95
+    duration: 180
+  - type: cycle
+    repetitions: 30
+    steps:
+      - type: step
+        label: "Denature"
+        temperature: 95
+        duration: 30
+      - type: step
+        label: "Anneal"
+        temperature: 55
+        duration: 30
+      - type: step
+        label: "Extend"
+        temperature: 72
+        duration: 60
+  - type: step
+    label: "Final Extension"
+    temperature: 72
+    duration: 300
+  - type: step
+    label: "Hold"
+    temperature: 4
+    duration: -1

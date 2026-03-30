@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "opentron-gui"
+version = "0.1.0"
+description = "Web GUI for running Opentrons thermocycler programs from a PC."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "matplotlib>=3.8.0",
+    "pyserial>=3.5",
+    "pyyaml>=6.0.0",
+    "seaborn>=0.13.0",
+    "typing-extensions>=4.0.0",
+    "uvicorn>=0.30.0",
+]
+
+[project.scripts]
+opentron-tc-probe = "opentron_gui.probe:main"
+opentron-temp-probe = "opentron_gui.temp_probe:main"
+opentron-web-gui = "opentron_gui.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/opentron_gui"]

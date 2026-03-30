@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.log
+data/runs/
+data/protocols/
+opentrons/
+opentrons-fork/
+ot_thermocycler_standalone/

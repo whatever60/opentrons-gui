@@ -1,0 +1,173 @@
+:root {
+  --bg: #f6f4ef;
+  --panel: #ffffff;
+  --panel-border: #d9d3c4;
+  --text: #1f1b16;
+  --muted: #756e60;
+  --accent: #c94f2d;
+  --accent-2: #2f7a74;
+  --radius: 12px;
+  --shadow: 0 14px 28px rgba(64, 44, 18, 0.08);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 0% 0%, rgba(201, 79, 45, 0.16), transparent 35%),
+    radial-gradient(circle at 100% 100%, rgba(47, 122, 116, 0.15), transparent 35%),
+    var(--bg);
+}
+
+.hero {
+  padding: 2rem 2rem 1rem 2rem;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.02em;
+}
+
+.hero p {
+  margin: 0.4rem 0 0 0;
+  color: var(--muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 1rem;
+  padding: 0 2rem 2rem 2rem;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem;
+}
+
+.panel-wide {
+  grid-column: 1 / -1;
+}
+
+h2 {
+  margin: 0 0 0.75rem 0;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.7rem;
+}
+
+button {
+  border: none;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  padding: 0.52rem 0.85rem;
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(0.95);
+}
+
+select,
+input,
+textarea {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  background: #fff;
+  color: var(--text);
+}
+
+input,
+select {
+  min-height: 2rem;
+}
+
+textarea {
+  width: 100%;
+  min-height: 320px;
+  font-family: "Iosevka Term", "Fira Code", "Consolas", monospace;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.state-grid {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.form-grid label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.output {
+  min-height: 2.2rem;
+  padding: 0.6rem;
+  border: 1px dashed var(--panel-border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+#telemetryCanvas {
+  width: 100%;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff, #f8f7f3);
+}
+
+#runFileViewer,
+#eventLog {
+  min-height: 220px;
+  font-family: "Iosevka Term", "Fira Code", "Consolas", monospace;
+  font-size: 0.85rem;
+}
+
+#eventLog {
+  margin: 0;
+  background: #f9f8f5;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0.7rem;
+  overflow: auto;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    padding: 0 1rem 1rem 1rem;
+  }
+
+  .hero {
+    padding: 1.2rem 1rem 0.6rem 1rem;
+  }
+}

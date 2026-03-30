@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Opentrons Modules Web GUI</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <h1>Opentrons Module Control</h1>
+      <p>Control and monitor thermocycler and temperature module devices from one dashboard.</p>
+    </header>
+
+    <main class="layout">
+      <section class="panel panel-wide">
+        <h2>System</h2>
+        <div class="row">
+          <button id="refreshPortsButton">Refresh Ports</button>
+          <span id="portsSummary"></span>
+        </div>
+      </section>
+
+      <section class="panel panel-wide">
+        <h2>Thermocycler</h2>
+        <div class="row">
+          <select id="tcPortSelect"></select>
+          <button id="tcConnectButton">Connect</button>
+          <button id="tcDisconnectButton">Disconnect</button>
+          <button id="tcOpenLidButton">Open Lid</button>
+          <button id="tcCloseLidButton">Close Lid</button>
+          <button id="tcDeactivateButton">Deactivate</button>
+        </div>
+
+        <div class="state-grid">
+          <div><strong>Connected:</strong> <span id="tcConnected">false</span></div>
+          <div><strong>Port:</strong> <span id="tcPort">-</span></div>
+          <div><strong>Model:</strong> <span id="tcModel">-</span></div>
+          <div><strong>Firmware:</strong> <span id="tcVersion">-</span></div>
+          <div><strong>Serial:</strong> <span id="tcSerial">-</span></div>
+          <div><strong>Lid:</strong> <span id="tcLidStatus">unknown</span></div>
+          <div><strong>Block Current:</strong> <span id="tcBlockCurrent">-</span></div>
+          <div><strong>Block Target:</strong> <span id="tcBlockTarget">-</span></div>
+          <div><strong>Lid Current:</strong> <span id="tcLidCurrent">-</span></div>
+          <div><strong>Lid Target:</strong> <span id="tcLidTarget">-</span></div>
+          <div><strong>Run Status:</strong> <span id="tcRunStatus">idle</span></div>
+          <div><strong>Run Log Dir:</strong> <span id="tcRunLogDir">-</span></div>
+        </div>
+
+        <form id="tcBlockForm" class="form-grid">
+          <label>Block Temp (C)<input id="tcBlockTempInput" type="number" step="0.1" value="30" /></label>
+          <label>Hold (sec)<input id="tcBlockHoldInput" type="number" step="1" value="30" /></label>
+          <label>Volume (uL)<input id="tcBlockVolumeInput" type="number" step="0.1" value="20" /></label>
+          <label>Ramp Rate<input id="tcBlockRampInput" type="number" step="0.1" value="" /></label>
+          <button type="submit">Set Block</button>
+        </form>
+
+        <form id="tcLidForm" class="form-grid">
+          <label>Lid Temp (C)<input id="tcLidTempInput" type="number" step="0.1" value="105" /></label>
+          <button type="submit">Set Lid</button>
+        </form>
+
+        <div class="row">
+          <input id="tcProtocolFileInput" type="text" placeholder="protocol.yaml" />
+          <button id="tcProtocolTemplateButton">New Template</button>
+          <button id="tcProtocolValidateButton">Validate</button>
+          <button id="tcProtocolSaveButton">Save</button>
+          <button id="tcProtocolLoadButton">Load</button>
+          <select id="tcProtocolSelect"></select>
+        </div>
+        <textarea id="tcProtocolEditor" spellcheck="false"></textarea>
+        <div class="row">
+          <input id="tcOutputDirInput" type="text" placeholder="/path/to/log/folder" />
+          <button id="tcSelectOutputDirButton">Select Folder</button>
+          <button id="tcRunStartButton">Start Program</button>
+          <button id="tcRunStopButton">Stop Program</button>
+        </div>
+        <div id="tcValidationOutput" class="output"></div>
+        <canvas id="tcChart" width="1200" height="320"></canvas>
+      </section>
+
+      <section class="panel panel-wide">
+        <h2>Temperature Module</h2>
+        <div class="row">
+          <select id="tmPortSelect"></select>
+          <button id="tmConnectButton">Connect</button>
+          <button id="tmDisconnectButton">Disconnect</button>
+        </div>
+
+        <div class="state-grid">
+          <div><strong>Connected:</strong> <span id="tmConnected">false</span></div>
+          <div><strong>Port:</strong> <span id="tmPort">-</span></div>
+          <div><strong>Model:</strong> <span id="tmModel">-</span></div>
+          <div><strong>Firmware:</strong> <span id="tmVersion">-</span></div>
+          <div><strong>Serial:</strong> <span id="tmSerial">-</span></div>
+          <div><strong>Status:</strong> <span id="tmStatus">idle</span></div>
+          <div><strong>Current Temp:</strong> <span id="tmCurrentTemp">-</span></div>
+          <div><strong>Target Temp:</strong> <span id="tmTargetTemp">-</span></div>
+          <div><strong>Session Active:</strong> <span id="tmSessionActive">false</span></div>
+          <div><strong>Session Log Dir:</strong> <span id="tmLogDir">-</span></div>
+        </div>
+
+        <div class="row">
+          <input id="tmTargetInput" type="number" step="0.1" value="30" />
+          <input id="tmOutputDirInput" type="text" placeholder="/path/to/session/log/folder" />
+          <button id="tmSelectOutputDirButton">Select Folder</button>
+          <button id="tmStartButton">Start / Update Target</button>
+          <button id="tmStopButton">Stop Session</button>
+        </div>
+        <canvas id="tmChart" width="1200" height="320"></canvas>
+      </section>
+
+      <section class="panel panel-wide">
+        <h2>Event Log</h2>
+        <pre id="eventLog"></pre>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
