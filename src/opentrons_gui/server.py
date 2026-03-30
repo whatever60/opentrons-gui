@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from serial.tools import list_ports
 
-from opentron_gui.logging_dirs import RecentLogDirectoryStore, analyze_log_directory
-from opentron_gui.temperature_module.service import TemperatureModuleService
-from opentron_gui.thermocycler.service import ThermocyclerService
+from opentrons_gui.logging_dirs import RecentLogDirectoryStore, analyze_log_directory
+from opentrons_gui.temperature_module.service import TemperatureModuleService
+from opentrons_gui.thermocycler.service import ThermocyclerService
 
 
 class ConnectRequest(BaseModel):
@@ -391,7 +391,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     uvicorn.run(
-        "opentron_gui.server:create_app",
+        "opentrons_gui.server:create_app",
         host=args.host,
         port=args.port,
         factory=True,

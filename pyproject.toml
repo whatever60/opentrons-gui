@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "opentron-gui"
+name = "opentrons-gui"
 version = "0.1.0"
 description = "Web GUI for running Opentrons thermocycler programs from a PC."
 readme = "README.md"
@@ -19,9 +19,9 @@ dependencies = [
 ]
 
 [project.scripts]
-opentron-tc-probe = "opentron_gui.probe:main"
-opentron-temp-probe = "opentron_gui.temp_probe:main"
-opentron-web-gui = "opentron_gui.server:main"
+opentrons-tc-probe = "opentrons_gui.probe:main"
+opentrons-temp-probe = "opentrons_gui.temp_probe:main"
+opentrons-web-gui = "opentrons_gui.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/opentron_gui"]
+packages = ["src/opentrons_gui"]

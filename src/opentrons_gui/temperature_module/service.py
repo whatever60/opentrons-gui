@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from opentron_gui.logging_dirs import RecentLogDirectoryStore, ensure_directory_path
-from opentron_gui.plots import save_line_plot_png
-from opentron_gui.temperature_module.io import TemperatureModuleIO
+from opentrons_gui.logging_dirs import RecentLogDirectoryStore, ensure_directory_path
+from opentrons_gui.plots import save_line_plot_png
+from opentrons_gui.temperature_module.io import TemperatureModuleIO
 
 POLL_INTERVAL_SECONDS = 1.0
 STATUS_DELTA = 0.7

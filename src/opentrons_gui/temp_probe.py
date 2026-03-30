@@ -4,7 +4,7 @@ import argparse
 import asyncio
 from typing import Optional
 
-from opentron_gui.temperature_module.io import TemperatureModuleIO
+from opentrons_gui.temperature_module.io import TemperatureModuleIO
 
 
 async def run_probe(

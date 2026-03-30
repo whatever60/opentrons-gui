@@ -7,9 +7,9 @@ Web GUI package for controlling an Opentrons Thermocycler and Temperature Module
 - [Status](#status)
 - [Quick Start](#quick-start)
 - [CLI](#cli)
-  - [opentron-web-gui](#opentron-web-gui)
-  - [opentron-tc-probe](#opentron-tc-probe)
-  - [opentron-temp-probe](#opentron-temp-probe)
+  - [opentrons-web-gui](#opentrons-web-gui)
+  - [opentrons-tc-probe](#opentrons-tc-probe)
+  - [opentrons-temp-probe](#opentrons-temp-probe)
 - [Project Structure](#project-structure)
 - [Log Directory Rules](#log-directory-rules)
 - [Protocol Format (Thermocycler)](#protocol-format-thermocycler)
@@ -33,7 +33,7 @@ All items under **"Improve the GUI with thermocycler module"** are implemented, 
 1. Start the web server:
 
    ```bash
-   uv run opentron-web-gui
+   uv run opentrons-web-gui
    ```
 
 2. Open:
@@ -49,20 +49,20 @@ All items under **"Improve the GUI with thermocycler module"** are implemented, 
 
 ## CLI
 
-### opentron-web-gui
+### opentrons-web-gui
 
 ```text
-usage: opentron-web-gui [-h] [--host HOST] [--port PORT] [--reload]
+usage: opentrons-web-gui [-h] [--host HOST] [--port PORT] [--reload]
 ```
 
 - `--host`: bind host address (default `0.0.0.0`)
 - `--port`: bind TCP port (default `8000`)
 - `--reload`: enable development auto-reload
 
-### opentron-tc-probe
+### opentrons-tc-probe
 
 ```text
-usage: opentron-tc-probe [-h] [--port PORT] [--samples SAMPLES]
+usage: opentrons-tc-probe [-h] [--port PORT] [--samples SAMPLES]
                          [--interval-seconds INTERVAL_SECONDS] [--test-cycle]
 ```
 
@@ -71,10 +71,10 @@ usage: opentron-tc-probe [-h] [--port PORT] [--samples SAMPLES]
 - `--interval-seconds`: sampling interval
 - `--test-cycle`: run a short thermocycler cycle before telemetry sampling
 
-### opentron-temp-probe
+### opentrons-temp-probe
 
 ```text
-usage: opentron-temp-probe [-h] [--port PORT] [--target TARGET]
+usage: opentrons-temp-probe [-h] [--port PORT] [--target TARGET]
                            [--samples SAMPLES]
                            [--interval-seconds INTERVAL_SECONDS]
 ```
@@ -87,7 +87,7 @@ usage: opentron-temp-probe [-h] [--port PORT] [--target TARGET]
 ## Project Structure
 
 ```text
-src/opentron_gui/
+src/opentrons_gui/
   server.py                           # FastAPI app + API routes
   logging_dirs.py                     # log folder validation + reuse tracking
   plots.py                            # matplotlib/seaborn PNG chart helper
@@ -119,7 +119,7 @@ Applies to thermocycler program logs and temperature-module session logs.
 - If path does not exist: create directory and use it.
 - If path is a file: reject.
 - No overwrite-precheck of output filenames is done.
-- Recent paths are tracked in `~/.opentron_gui_recent_log_dirs.json`.
+- Recent paths are tracked in `~/.opentrons_gui_recent_log_dirs.json`.
 - If the requested path overlaps a tracked path (same path, parent, or child), user confirmation is required.
 
 Scope mapping:
@@ -133,7 +133,7 @@ Scope mapping:
 metadata:
   name: "Standard 3-Step PCR"
   description: "Generic amplification protocol"
-  author: "opentron-gui"
+  author: "opentrons-gui"
   version: "v1.0.0"
 
 settings:

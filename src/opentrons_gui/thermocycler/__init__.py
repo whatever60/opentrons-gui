@@ -1,7 +1,7 @@
 """Thermocycler control, protocol parsing, and runtime orchestration."""
 
-from opentron_gui.thermocycler.io import DeviceInfo, PlateTemperatureReading, TemperatureReading, ThermocyclerIO
-from opentron_gui.thermocycler.protocol import (
+from opentrons_gui.thermocycler.io import DeviceInfo, PlateTemperatureReading, TemperatureReading, ThermocyclerIO
+from opentrons_gui.thermocycler.protocol import (
     ExecutableStep,
     PCRProtocol,
     ProtocolCycle,
@@ -12,7 +12,7 @@ from opentron_gui.thermocycler.protocol import (
     flatten_schedule,
     parse_protocol_yaml,
 )
-from opentron_gui.thermocycler.service import RuntimeState, TelemetryPoint, ThermocyclerService
+from opentrons_gui.thermocycler.service import RuntimeState, TelemetryPoint, ThermocyclerService
 
 __all__ = [
     "DeviceInfo",

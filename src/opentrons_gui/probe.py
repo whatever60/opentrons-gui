@@ -4,7 +4,7 @@ import argparse
 import asyncio
 from typing import Optional
 
-from opentron_gui.thermocycler.io import ThermocyclerIO
+from opentrons_gui.thermocycler.io import ThermocyclerIO
 
 
 async def run_probe(

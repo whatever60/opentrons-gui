@@ -688,7 +688,7 @@ wheels = [
 ]
 
 [[package]]
-name = "opentron-gui"
+name = "opentrons-gui"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

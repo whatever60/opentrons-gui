@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-RECENT_DIRS_FILE_NAME = ".opentron_gui_recent_log_dirs.json"
+RECENT_DIRS_FILE_NAME = ".opentrons_gui_recent_log_dirs.json"
 MAX_RECENT_DIRS = 200
 
 

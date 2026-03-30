@@ -189,7 +189,7 @@ def default_protocol_text() -> str:
         metadata=ProtocolMetadata(
             name="Standard 3-Step PCR",
             description="Generic amplification protocol",
-            author="opentron-gui",
+            author="opentrons-gui",
             version="v1.0.0",
         ),
         settings=ProtocolSettings(lid_temperature=105.0, volume=20.0),

@@ -1,7 +1,7 @@
 metadata:
   name: "Standard 3-Step PCR"
   description: "Generic amplification protocol"
-  author: "opentron-gui"
+  author: "opentrons-gui"
   version: "v1.0.0"
 settings:
   lid_temperature: 105

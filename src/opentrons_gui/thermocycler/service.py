@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from opentron_gui.logging_dirs import RecentLogDirectoryStore, ensure_directory_path
-from opentron_gui.plots import save_line_plot_png
-from opentron_gui.thermocycler.io import PlateTemperatureReading, TemperatureReading, ThermocyclerIO
-from opentron_gui.thermocycler.protocol import (
+from opentrons_gui.logging_dirs import RecentLogDirectoryStore, ensure_directory_path
+from opentrons_gui.plots import save_line_plot_png
+from opentrons_gui.thermocycler.io import PlateTemperatureReading, TemperatureReading, ThermocyclerIO
+from opentrons_gui.thermocycler.protocol import (
     ExecutableStep,
     PCRProtocol,
     default_protocol_text,
