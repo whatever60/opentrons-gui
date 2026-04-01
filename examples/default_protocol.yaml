@@ -11,6 +11,7 @@ schedule:
     label: "Initial Denaturation"
     temperature: 95
     duration: 180
+    ramp_rate: "max"
   - type: cycle
     repetitions: 30
     steps:
@@ -18,19 +19,24 @@ schedule:
         label: "Denature"
         temperature: 95
         duration: 30
+        ramp_rate: "max"
       - type: step
         label: "Anneal"
         temperature: 55
         duration: 30
+        ramp_rate: "max"
       - type: step
         label: "Extend"
         temperature: 72
         duration: 60
+        ramp_rate: "max"
   - type: step
     label: "Final Extension"
     temperature: 72
     duration: 300
+    ramp_rate: "max"
   - type: step
     label: "Hold"
     temperature: 4
     duration: -1
+    ramp_rate: "max"

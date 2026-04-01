@@ -10,6 +10,7 @@ import serial
 from serial.tools import list_ports
 
 KEY_VALUE_PATTERN = re.compile(r"(?P<key>[A-Za-z]+):(?P<value>[^ \t\r\n]+)")
+NUMBER_TOKEN_PATTERN = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
 
 TC_BAUDRATE = 115200
 TC_TIMEOUT_SECONDS = 1.0
@@ -20,6 +21,10 @@ LID_TARGET_MAX = 110.0
 BLOCK_TARGET_MIN = 0.0
 BLOCK_TARGET_MAX = 99.0
 MAX_EMPTY_READS = 5
+MAX_PARSE_ATTEMPTS = 3
+PARSE_RETRY_DELAY_SECONDS = 0.05
+COMMAND_MAX_ATTEMPTS = 4
+COMMAND_RETRY_DELAY_SECONDS = 0.4
 
 
 @dataclass
@@ -58,7 +63,13 @@ def parse_optional_number(value: str) -> Optional[float]:
     """Parse a number or return None if the payload uses 'none'."""
     if value.lower() == "none":
         return None
+    assert is_number_token(value), f"Invalid numeric token: {value}"
     return float(value)
+
+
+def is_number_token(value: str) -> bool:
+    """Return whether one token is a plain numeric string."""
+    return NUMBER_TOKEN_PATTERN.fullmatch(value) is not None
 
 
 def clamp(value: float, minimum: float, maximum: float) -> float:
@@ -136,9 +147,14 @@ class ThermocyclerIO:
 
     async def get_lid_status(self) -> str:
         """Read and normalize lid position status."""
-        response = await self._send_command("M119")
-        data = parse_key_values(response)
-        return data["Lid"].lower()
+        response = ""
+        for _ in range(MAX_PARSE_ATTEMPTS):
+            response = await self._send_command("M119")
+            data = parse_key_values(response)
+            if "Lid" in data:
+                return data["Lid"].lower()
+            await asyncio.sleep(PARSE_RETRY_DELAY_SECONDS)
+        raise RuntimeError(f"Invalid M119 response: {response}")
 
     async def set_lid_temperature(self, temp: Optional[float]) -> float:
         """Set lid target temperature and return the clamped target."""
@@ -150,12 +166,18 @@ class ThermocyclerIO:
 
     async def get_lid_temperature(self) -> TemperatureReading:
         """Read lid current/target temperatures."""
-        response = await self._send_command("M141")
-        data = parse_key_values(response)
-        return TemperatureReading(
-            current=float(data["C"]),
-            target=parse_optional_number(data["T"]),
-        )
+        response = ""
+        for _ in range(MAX_PARSE_ATTEMPTS):
+            response = await self._send_command("M141")
+            data = parse_key_values(response)
+            if "C" in data and "T" in data and is_number_token(data["C"]):
+                if data["T"].lower() == "none" or is_number_token(data["T"]):
+                    return TemperatureReading(
+                        current=float(data["C"]),
+                        target=parse_optional_number(data["T"]),
+                    )
+            await asyncio.sleep(PARSE_RETRY_DELAY_SECONDS)
+        raise RuntimeError(f"Invalid M141 response: {response}")
 
     async def set_plate_temperature(
         self,
@@ -163,10 +185,13 @@ class ThermocyclerIO:
         hold_time: Optional[float] = None,
         volume: Optional[float] = None,
         ramp_rate: Optional[float] = None,
+        ramp_rate_max: bool = False,
     ) -> float:
         """Set plate temperature and optional hold/volume/ramp settings."""
         target = clamp(temp, BLOCK_TARGET_MIN, BLOCK_TARGET_MAX)
-        if ramp_rate is not None:
+        if ramp_rate_max:
+            await self._send_command("M566")
+        elif ramp_rate is not None:
             await self._send_command(f"M566 S{ramp_rate:.2f}")
         command = f"M104 S{target:.2f}"
         if hold_time is not None:
@@ -178,13 +203,20 @@ class ThermocyclerIO:
 
     async def get_plate_temperature(self) -> PlateTemperatureReading:
         """Read plate current/target temperatures and remaining hold time."""
-        response = await self._send_command("M105")
-        data = parse_key_values(response)
-        return PlateTemperatureReading(
-            current=float(data["C"]),
-            target=parse_optional_number(data["T"]),
-            hold=parse_optional_number(data["H"]),
-        )
+        response = ""
+        for _ in range(MAX_PARSE_ATTEMPTS):
+            response = await self._send_command("M105")
+            data = parse_key_values(response)
+            if "C" in data and "T" in data and "H" in data and is_number_token(data["C"]):
+                if data["T"].lower() == "none" or is_number_token(data["T"]):
+                    if data["H"].lower() == "none" or is_number_token(data["H"]):
+                        return PlateTemperatureReading(
+                            current=float(data["C"]),
+                            target=parse_optional_number(data["T"]),
+                            hold=parse_optional_number(data["H"]),
+                        )
+            await asyncio.sleep(PARSE_RETRY_DELAY_SECONDS)
+        raise RuntimeError(f"Invalid M105 response: {response}")
 
     async def deactivate_all(self) -> None:
         """Deactivate all thermal outputs."""
@@ -200,23 +232,35 @@ class ThermocyclerIO:
 
     async def get_device_info(self) -> DeviceInfo:
         """Read model, firmware version, and serial number from the module."""
-        response = await self._send_command("M115")
-        data = parse_key_values(response)
-        if "model" in data:
-            return DeviceInfo(
-                model=data["model"],
-                version=data["version"],
-                serial=data["serial"],
-            )
-        return DeviceInfo(
-            model=data["HW"],
-            version=data["FW"],
-            serial=data["SerialNo"],
-        )
+        response = ""
+        for _ in range(MAX_PARSE_ATTEMPTS):
+            response = await self._send_command("M115")
+            data = parse_key_values(response)
+            if "model" in data and "version" in data and "serial" in data:
+                return DeviceInfo(
+                    model=data["model"],
+                    version=data["version"],
+                    serial=data["serial"],
+                )
+            if "HW" in data and "FW" in data and "SerialNo" in data:
+                return DeviceInfo(
+                    model=data["HW"],
+                    version=data["FW"],
+                    serial=data["SerialNo"],
+                )
+            await asyncio.sleep(PARSE_RETRY_DELAY_SECONDS)
+        raise RuntimeError(f"Invalid M115 response: {response}")
 
     async def _send_command(self, command: str) -> str:
         """Send one G-code command and return its non-ack response body."""
-        return await asyncio.to_thread(self._send_command_blocking, command)
+        for attempt in range(COMMAND_MAX_ATTEMPTS):
+            try:
+                return await asyncio.to_thread(self._send_command_blocking, command)
+            except (TimeoutError, serial.SerialException):
+                if attempt == COMMAND_MAX_ATTEMPTS - 1:
+                    raise
+                await asyncio.sleep(COMMAND_RETRY_DELAY_SECONDS)
+        raise RuntimeError("Failed to execute command after retries.")
 
     def _send_command_blocking(self, command: str) -> str:
         """Send one command over serial and block until an ack is received."""

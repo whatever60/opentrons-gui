@@ -5,6 +5,9 @@ from typing import Any, Union
 
 import yaml
 
+MAX_RAMP_RATE_TOKEN = "max"
+RampRateValue = Union[float, str]
+
 
 @dataclass
 class ProtocolMetadata:
@@ -31,6 +34,7 @@ class ProtocolStep:
     label: str
     temperature: float
     duration: int
+    ramp_rate: RampRateValue
 
 
 @dataclass
@@ -61,6 +65,7 @@ class ExecutableStep:
     label: str
     temperature: float
     duration: int
+    ramp_rate: RampRateValue
 
 
 def parse_protocol_yaml(text: str) -> PCRProtocol:
@@ -103,10 +108,14 @@ def parse_schedule_entry(entry: Any) -> ScheduleEntry:
         label = ""
         if "label" in entry:
             label = str(entry["label"])
+        ramp_rate = MAX_RAMP_RATE_TOKEN
+        if "ramp_rate" in entry:
+            ramp_rate = parse_ramp_rate(entry["ramp_rate"])
         return ProtocolStep(
             label=label,
             temperature=float(entry["temperature"]),
             duration=int(entry["duration"]),
+            ramp_rate=ramp_rate,
         )
     assert entry_type == "cycle"
     nested_steps = entry["steps"]
@@ -142,6 +151,7 @@ def append_entry(entry: ScheduleEntry, destination: list[ExecutableStep]) -> Non
                 label=label,
                 temperature=entry.temperature,
                 duration=entry.duration,
+                ramp_rate=entry.ramp_rate,
             )
         )
         return
@@ -175,6 +185,7 @@ def encode_schedule_entry(entry: ScheduleEntry) -> dict[str, Any]:
             "label": entry.label,
             "temperature": entry.temperature,
             "duration": entry.duration,
+            "ramp_rate": entry.ramp_rate,
         }
     return {
         "type": "cycle",
@@ -194,17 +205,61 @@ def default_protocol_text() -> str:
         ),
         settings=ProtocolSettings(lid_temperature=105.0, volume=20.0),
         schedule=[
-            ProtocolStep(label="Initial Denaturation", temperature=95.0, duration=180),
+            ProtocolStep(
+                label="Initial Denaturation",
+                temperature=95.0,
+                duration=180,
+                ramp_rate=MAX_RAMP_RATE_TOKEN,
+            ),
             ProtocolCycle(
                 repetitions=30,
                 steps=[
-                    ProtocolStep(label="Denature", temperature=95.0, duration=30),
-                    ProtocolStep(label="Anneal", temperature=55.0, duration=30),
-                    ProtocolStep(label="Extend", temperature=72.0, duration=60),
+                    ProtocolStep(
+                        label="Denature",
+                        temperature=95.0,
+                        duration=30,
+                        ramp_rate=MAX_RAMP_RATE_TOKEN,
+                    ),
+                    ProtocolStep(
+                        label="Anneal",
+                        temperature=55.0,
+                        duration=30,
+                        ramp_rate=MAX_RAMP_RATE_TOKEN,
+                    ),
+                    ProtocolStep(
+                        label="Extend",
+                        temperature=72.0,
+                        duration=60,
+                        ramp_rate=MAX_RAMP_RATE_TOKEN,
+                    ),
                 ],
             ),
-            ProtocolStep(label="Final Extension", temperature=72.0, duration=300),
-            ProtocolStep(label="Hold", temperature=4.0, duration=-1),
+            ProtocolStep(
+                label="Final Extension",
+                temperature=72.0,
+                duration=300,
+                ramp_rate=MAX_RAMP_RATE_TOKEN,
+            ),
+            ProtocolStep(
+                label="Hold",
+                temperature=4.0,
+                duration=-1,
+                ramp_rate=MAX_RAMP_RATE_TOKEN,
+            ),
         ],
     )
     return protocol_to_yaml(default_protocol)
+
+
+def parse_ramp_rate(value: Any) -> RampRateValue:
+    """Parse ramp-rate field as positive float or 'max'."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.lower() == MAX_RAMP_RATE_TOKEN:
+            return MAX_RAMP_RATE_TOKEN
+        numeric = float(stripped)
+        assert numeric > 0
+        return numeric
+    numeric = float(value)
+    assert numeric > 0
+    return numeric

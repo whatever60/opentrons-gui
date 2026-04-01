@@ -6,6 +6,7 @@ Web GUI package for controlling an Opentrons Thermocycler and Temperature Module
 
 - [Status](#status)
 - [Quick Start](#quick-start)
+- [Device Access Mode](#device-access-mode)
 - [CLI](#cli)
   - [opentrons-web-gui](#opentrons-web-gui)
   - [opentrons-tc-probe](#opentrons-tc-probe)
@@ -46,6 +47,21 @@ All items under **"Improve the GUI with thermocycler module"** are implemented, 
    - Thermocycler: connect, manual control, protocol run, live chart.
    - Temperature module: connect, start/update hold, stop session, live chart.
    - Log folder can be typed directly or selected with OS folder picker.
+
+## Device Access Mode
+
+The dashboard now assumes **browser-local USB access**:
+
+- Device I/O is done by the browser (Web Serial), not by the server process.
+- The user selects local USB devices with browser permission prompts.
+- Device type inference still uses Opentrons-like identity patterns (`thermocycler`/`TCV...`, `temp_deck`/`TDV...`) and USB IDs.
+
+Practical implications:
+
+- Windows/macOS/Linux desktop browser: devices should be attached to that machine.
+- If you run browser + app inside WSL: you must attach USB devices to WSL yourself.
+- Browsers without Web Serial cannot control hardware in this mode.
+- Connect buttons first auto-select from already granted serial devices (by USB ID/type hint), and only open the chooser if no suitable granted device exists.
 
 ## CLI
 
@@ -145,20 +161,23 @@ schedule:
     label: "Initial Denaturation"
     temperature: 95
     duration: 180
+    ramp_rate: "max"        # "max" or positive number (C/s)
   - type: cycle
     repetitions: 30
     steps:
-      - { type: step, label: "Denature", temperature: 95, duration: 30 }
-      - { type: step, label: "Anneal", temperature: 55, duration: 30 }
-      - { type: step, label: "Extend", temperature: 72, duration: 60 }
+      - { type: step, label: "Denature", temperature: 95, duration: 30, ramp_rate: 1.2 }
+      - { type: step, label: "Anneal", temperature: 55, duration: 30, ramp_rate: "max" }
+      - { type: step, label: "Extend", temperature: 72, duration: 60, ramp_rate: "max" }
   - type: step
     label: "Final Extension"
     temperature: 72
     duration: 300
+    ramp_rate: "max"
   - type: step
     label: "Hold"
     temperature: 4
     duration: -1
+    ramp_rate: "max"
 ```
 
 ## Thermocycler Communications
@@ -175,7 +194,8 @@ Serial communication is direct G-code over USB.
 - `M141`: read lid temperature
 - `M104 S<temp> [H<hold>] [V<volume>]`: set block temperature
 - `M105`: read block temperature
-- `M566 S<ramp>`: set ramp rate
+- `M566 S<ramp>`: set explicit ramp rate
+- `M566`: set max ramp behavior
 - `M18`: deactivate all
 - `M108`: deactivate lid
 - `M14`: deactivate block
@@ -224,7 +244,7 @@ Serial communication is direct G-code over USB.
 Thermocycler run folder:
 
 - `thermocycler_protocol.yaml`
-- `thermocycler_log.csv`
+- `thermocycler_log.csv` (`block_ramp_c_per_s` column is measured ramp speed)
 - `thermocycler_temperature_plot.png`
 
 Temperature-module session folder:
@@ -337,6 +357,52 @@ What it does:
    ```
 
    In my example, I had no `/dev/ttyUSB*`, and `/dev/ttyACM0`, indicating that it is an CDC ACM serial device.
+
+7. To detach. run in PowerShell
+
+   ```powershell
+   usbipd detach --busid <BUSID>
+   ```
+
+### What happens at start/unplug
+
+That's completely fine. `usbipd attach` is non-persistent while `usbipd` is just the sharing step and should be persistent (if not, just run it again). So if computer restarts or the USB cord is unplugged and replunged, very likely you just need to rerun `usbipd attach`.
+
+## Hardware
+**Opentrons Thermocycler**
+
+Gen 1
+
+100-240V
+
+630W
+
+TCV0220210301A01 (thermocycler)
+
+TCPSV0320210218A01 (power adapter)
+
+**Temperature Module GEN2**
+
+TDV21P20210315B01
+
+**Magnetic Module GEN2**
+
+MDV20P20210306A04
+
+## External references
+
+- `opentrons`: A fresh clone from Opentrons's official GitHub repo (at commit `a72780`. Default branch is `edge`). The latest stable release at this commit is `v8.8.1`, and the latest unstable release is `v9.0.0-alpha.19`.
+
+- `opentrons-fork`: A fork of Opentrons's official GitHub repo under my GitHub account (`whatever60`). Modifications are made on a new branch `gui-fix` on top of `v4.1.1` to make code compatible with the GUI repo.
+
+- `ot_thermocycler_standalone`: A fork of `mtoutai/ot_thermocycler_standalone` under my GitHub account, with the following updates:
+
+  - Renamed `master` to `main` and made `main` the default remote branch.
+  - Added `.gitignore`.
+  - Built in hyperlinks for `opentrons` packages. The original `mtoutai/ot_thermocycler_standalone` does not have these hyperlinks in place but assumes their existence to work properly.
+  - Other code fixes to be able to run it.
+
+  This repo was last updated in 2020. So it must be using a old `opentrons` version, which is not documented. I selected `v4.1.1` based on the tag time and variable names used in this repo after some trial and errors. But obviously, the `opentrons` repo has been evolving fast since then with significant refactoring. So the data IO implementation of this repo is horribly out of date. 
 
 
 ## Why Legacy Needed Hyperlinks (and Why We Do Not)

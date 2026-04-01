@@ -54,7 +54,7 @@ class ThermocyclerRunRequest(BaseModel):
     """Thermocycler run request payload."""
 
     content: str
-    output_directory: str
+    output_directory: Optional[str] = None
     confirm_reuse: bool = False
 
 
@@ -72,74 +72,66 @@ class LogDirectoryRequest(BaseModel):
     path: str
 
 
-SERIAL_PROBE_BAUDRATE = 115200
-SERIAL_PROBE_TIMEOUT_SECONDS = 0.25
-SERIAL_PROBE_EMPTY_READ_LIMIT = 3
-SERIAL_PROBE_LINE_LIMIT = 10
-SERIAL_PROBE_COMMAND = b"M115\r\n\r\n"
-
-
-def read_probe_payload(serial_transport: serial.Serial) -> str:
-    """Read probe response lines until ack or timeout threshold."""
-    lines: list[str] = []
-    empty_reads = 0
-    for _ in range(SERIAL_PROBE_LINE_LIMIT):
-        raw_line = serial_transport.readline()
-        if raw_line == b"":
-            empty_reads += 1
-            if empty_reads >= SERIAL_PROBE_EMPTY_READ_LIMIT:
-                break
-            continue
-        empty_reads = 0
-        line = raw_line.decode("utf-8", errors="ignore").strip()
-        if line == "":
-            continue
-        if line.lower() == "ok":
-            break
-        lines.append(line)
-    return " ".join(lines)
-
-
-def probe_port_identity(port: str) -> str:
-    """Send M115 to one serial port and return raw payload text."""
-    serial_transport: Optional[serial.Serial] = None
-    try:
-        serial_transport = serial.Serial(
-            port=port,
-            baudrate=SERIAL_PROBE_BAUDRATE,
-            timeout=SERIAL_PROBE_TIMEOUT_SECONDS,
-            write_timeout=SERIAL_PROBE_TIMEOUT_SECONDS,
-        )
-        serial_transport.reset_input_buffer()
-        serial_transport.reset_output_buffer()
-        serial_transport.write(SERIAL_PROBE_COMMAND)
-        serial_transport.flush()
-        return read_probe_payload(serial_transport)
-    except Exception:
-        return ""
-    finally:
-        if serial_transport is not None:
-            serial_transport.close()
-
-
-def infer_device_type(identity_payload: str, description: str) -> tuple[str, str]:
-    """Infer device type and user-facing hint from probe payload/description."""
-    text = f"{identity_payload} {description}".lower()
-    if "temp_deck" in text or "temperature module" in text or "tdv" in text:
+def infer_device_type(description: str) -> tuple[str, str]:
+    """Infer device type and user-facing hint from passive descriptor text."""
+    text = description.lower()
+    if (
+        "temp_deck" in text
+        or "tempdeck" in text
+        or "temp deck" in text
+        or "temperature module" in text
+        or "temperature deck" in text
+        or "tdv" in text
+    ):
         return ("temperature-module", "temperature module")
-    if "thermocycler" in text or "serial:tc" in text or "serialno:tc" in text:
+    if (
+        "thermocycler" in text
+        or "serial:tc" in text
+        or "serialno:tc" in text
+        or "tcv" in text
+    ):
         return ("thermocycler", "thermocycler")
     return ("unknown", "unknown")
+
+
+def serial_by_id_aliases() -> dict[str, str]:
+    """Return mapping of resolved tty device path to by-id alias text."""
+    alias_lists: dict[str, list[str]] = {}
+    for symlink_path in Path("/dev/serial/by-id").glob("*"):
+        resolved_device = str(symlink_path.resolve(strict=False))
+        if resolved_device not in alias_lists:
+            alias_lists[resolved_device] = []
+        alias_lists[resolved_device].append(symlink_path.name)
+    aliases: dict[str, str] = {}
+    for resolved_device in alias_lists:
+        names = alias_lists[resolved_device]
+        names.sort()
+        aliases[resolved_device] = " ".join(names)
+    return aliases
 
 
 def list_serial_ports() -> list[dict[str, str]]:
     """Return sorted available serial ports with inferred device hints."""
     entries = list_ports.comports()
     sorted_entries = sorted(entries, key=lambda value: value.device)
+    aliases = serial_by_id_aliases()
     ports: list[dict[str, str]] = []
     for entry in sorted_entries:
-        identity_payload = probe_port_identity(entry.device)
-        device_type, hint = infer_device_type(identity_payload, entry.description)
+        resolved_device = str(Path(entry.device).resolve(strict=False))
+        alias_text = ""
+        if resolved_device in aliases:
+            alias_text = aliases[resolved_device]
+        descriptor_text = " ".join(
+            [
+                str(entry.description),
+                str(entry.manufacturer),
+                str(entry.product),
+                str(entry.interface),
+                str(entry.serial_number),
+                alias_text,
+            ]
+        )
+        device_type, hint = infer_device_type(descriptor_text)
         ports.append(
             {
                 "port": entry.device,
@@ -153,15 +145,27 @@ def list_serial_ports() -> list[dict[str, str]]:
 
 def select_directory_with_dialog() -> str:
     """Open OS folder picker and return selected directory path."""
-    import tkinter as tk
-    from tkinter import filedialog
-
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    selected = filedialog.askdirectory()
-    root.destroy()
-    return selected
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except Exception as exception:
+        raise RuntimeError(
+            "Folder picker is unavailable in this environment. Please type the folder path manually."
+        ) from exception
+    root: Optional[tk.Tk] = None
+    try:
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory()
+        return selected
+    except Exception as exception:
+        raise RuntimeError(
+            "Folder picker is unavailable in this environment. Please type the folder path manually."
+        ) from exception
+    finally:
+        if root is not None:
+            root.destroy()
 
 
 def create_app() -> FastAPI:
@@ -238,7 +242,22 @@ def create_app() -> FastAPI:
     @app.get("/api/ports")
     async def get_ports() -> dict[str, object]:
         """Return available serial ports."""
-        return {"ports": list_serial_ports()}
+        ports = list_serial_ports()
+        thermocycler_state = thermocycler_service.state_dict()
+        temperature_module_state = temperature_module_service.state_dict()
+        for port_info in ports:
+            if thermocycler_state["connected"] and thermocycler_state["port"] == port_info["port"]:
+                port_info["device_type"] = "thermocycler"
+                port_info["hint"] = "thermocycler"
+                port_info["label"] = f"{port_info['port']} (thermocycler)"
+            if (
+                temperature_module_state["connected"]
+                and temperature_module_state["port"] == port_info["port"]
+            ):
+                port_info["device_type"] = "temperature-module"
+                port_info["hint"] = "temperature module"
+                port_info["label"] = f"{port_info['port']} (temperature module)"
+        return {"ports": ports}
 
     @app.post("/api/logs/check-folder")
     async def check_log_folder(request: LogDirectoryRequest) -> dict[str, object]:
@@ -298,6 +317,18 @@ def create_app() -> FastAPI:
         await thermocycler_service.deactivate_all()
         return {"state": thermocycler_service.state_dict()}
 
+    @app.post("/api/thermocycler/manual/deactivate-lid")
+    async def thermocycler_deactivate_lid() -> dict[str, object]:
+        """Deactivate thermocycler lid heating only."""
+        await thermocycler_service.deactivate_lid()
+        return {"state": thermocycler_service.state_dict()}
+
+    @app.post("/api/thermocycler/manual/deactivate-block")
+    async def thermocycler_deactivate_block() -> dict[str, object]:
+        """Deactivate thermocycler block heating only."""
+        await thermocycler_service.deactivate_block()
+        return {"state": thermocycler_service.state_dict()}
+
     @app.get("/api/thermocycler/protocol-template")
     async def thermocycler_protocol_template() -> dict[str, object]:
         """Return thermocycler protocol YAML template."""
@@ -327,6 +358,13 @@ def create_app() -> FastAPI:
     ) -> dict[str, object]:
         """Validate thermocycler protocol."""
         return await thermocycler_service.validate_protocol_text(request.content)
+
+    @app.post("/api/thermocycler/protocols/describe")
+    async def thermocycler_describe_protocol(
+        request: ValidateProtocolRequest,
+    ) -> dict[str, object]:
+        """Parse thermocycler protocol and return flattened step description."""
+        return await thermocycler_service.describe_protocol_text(request.content)
 
     @app.post("/api/thermocycler/run")
     async def thermocycler_run(request: ThermocyclerRunRequest) -> dict[str, object]:

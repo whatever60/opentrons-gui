@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+import serial
+
 from opentrons_gui.logging_dirs import RecentLogDirectoryStore, ensure_directory_path
 from opentrons_gui.plots import save_line_plot_png
 from opentrons_gui.thermocycler.io import PlateTemperatureReading, TemperatureReading, ThermocyclerIO
@@ -15,11 +17,13 @@ from opentrons_gui.thermocycler.protocol import (
     ExecutableStep,
     PCRProtocol,
     default_protocol_text,
+    encode_schedule_entries,
     flatten_schedule,
     parse_protocol_yaml,
 )
 
 DEFAULT_POLL_INTERVAL_SECONDS = 1.0
+LID_MOTION_POLL_PAUSE_SECONDS = 12.0
 MAX_TELEMETRY_POINTS = 3600
 
 
@@ -31,6 +35,7 @@ class TelemetryPoint:
     block_current: Optional[float]
     block_target: Optional[float]
     block_hold: Optional[float]
+    block_ramp_c_per_s: Optional[float]
     lid_current: Optional[float]
     lid_target: Optional[float]
     lid_status: str
@@ -51,6 +56,7 @@ class RuntimeState:
     block_current: Optional[float]
     block_target: Optional[float]
     block_hold: Optional[float]
+    block_ramp_c_per_s: Optional[float]
     lid_current: Optional[float]
     lid_target: Optional[float]
     lid_status: str
@@ -98,6 +104,7 @@ class ThermocyclerService:
             block_current=None,
             block_target=None,
             block_hold=None,
+            block_ramp_c_per_s=None,
             lid_current=None,
             lid_target=None,
             lid_status="unknown",
@@ -113,16 +120,25 @@ class ThermocyclerService:
         self._poll_task: Optional[asyncio.Task[None]] = None
         self._run_task: Optional[asyncio.Task[None]] = None
         self._poll_paused = False
+        self._poll_pause_until_mono = 0.0
         self._stop_requested = False
         self._log_file = None
         self._plot_times: list[float] = []
         self._plot_block: list[float] = []
         self._plot_lid: list[float] = []
         self._run_start_timestamp: Optional[float] = None
+        self._last_block_sample_timestamp: Optional[float] = None
 
     async def connect(self, port: str) -> RuntimeState:
         """Connect to thermocycler hardware and start periodic polling."""
         device_info = await self._io.connect(port)
+        model_text = device_info.model.lower()
+        serial_text = device_info.serial.lower()
+        if "temp" in model_text or serial_text.startswith("tdv"):
+            await self._io.disconnect()
+            raise ValueError(
+                f"Selected port {port} looks like a Temperature Module, not a Thermocycler."
+            )
         self._state.connected = True
         self._state.port = port
         self._state.model = device_info.model
@@ -141,35 +157,47 @@ class ThermocyclerService:
             self._poll_task = None
         await self._io.disconnect()
         self._poll_paused = False
+        self._poll_pause_until_mono = 0.0
         self._close_log_file()
         self._state.connected = False
         self._state.port = ""
         self._state.block_current = None
         self._state.block_target = None
         self._state.block_hold = None
+        self._state.block_ramp_c_per_s = None
         self._state.lid_current = None
         self._state.lid_target = None
         self._state.lid_status = "unknown"
+        self._last_block_sample_timestamp = None
         await self._publish_state()
         return self._state
 
     async def open_lid(self) -> RuntimeState:
         """Open thermocycler lid."""
-        await self._io.open_lid()
-        self._state.lid_status = "open"
+        self._poll_pause_until_mono = time.monotonic() + LID_MOTION_POLL_PAUSE_SECONDS
+        try:
+            await self._io.open_lid()
+        except (TimeoutError, serial.SerialException):
+            pass
+        self._state.lid_status = "opening"
         await self._publish_state()
         return self._state
 
     async def close_lid(self) -> RuntimeState:
         """Close thermocycler lid."""
-        await self._io.close_lid()
-        self._state.lid_status = "closed"
+        self._poll_pause_until_mono = time.monotonic() + LID_MOTION_POLL_PAUSE_SECONDS
+        try:
+            await self._io.close_lid()
+        except (TimeoutError, serial.SerialException):
+            pass
+        self._state.lid_status = "closing"
         await self._publish_state()
         return self._state
 
     async def set_lid_temperature(self, temperature: Optional[float]) -> RuntimeState:
         """Set lid temperature target."""
         await self._io.set_lid_temperature(temperature)
+        await self._sample_once(write_log=False)
         await self._publish_state()
         return self._state
 
@@ -187,12 +215,28 @@ class ThermocyclerService:
             volume=volume,
             ramp_rate=ramp_rate,
         )
+        await self._sample_once(write_log=False)
         await self._publish_state()
         return self._state
 
     async def deactivate_all(self) -> RuntimeState:
         """Deactivate lid and block heating."""
         await self._io.deactivate_all()
+        await self._sample_once(write_log=False)
+        await self._publish_state()
+        return self._state
+
+    async def deactivate_lid(self) -> RuntimeState:
+        """Deactivate lid heating only."""
+        await self._io.deactivate_lid()
+        await self._sample_once(write_log=False)
+        await self._publish_state()
+        return self._state
+
+    async def deactivate_block(self) -> RuntimeState:
+        """Deactivate block heating only."""
+        await self._io.deactivate_block()
+        await self._sample_once(write_log=False)
         await self._publish_state()
         return self._state
 
@@ -207,6 +251,7 @@ class ThermocyclerService:
             "block_current": self._state.block_current,
             "block_target": self._state.block_target,
             "block_hold": self._state.block_hold,
+            "block_ramp_c_per_s": self._state.block_ramp_c_per_s,
             "lid_current": self._state.lid_current,
             "lid_target": self._state.lid_target,
             "lid_status": self._state.lid_status,
@@ -228,6 +273,7 @@ class ThermocyclerService:
                     "block_current": point.block_current,
                     "block_target": point.block_target,
                     "block_hold": point.block_hold,
+                    "block_ramp_c_per_s": point.block_ramp_c_per_s,
                     "lid_current": point.lid_current,
                     "lid_target": point.lid_target,
                     "lid_status": point.lid_status,
@@ -264,10 +310,41 @@ class ThermocyclerService:
             "step_count": len(steps),
         }
 
+    async def describe_protocol_text(self, protocol_text: str) -> dict[str, Any]:
+        """Parse protocol YAML and return metadata/settings/flattened step details."""
+        protocol = parse_protocol_yaml(protocol_text)
+        steps = flatten_schedule(protocol)
+        serialized_steps: list[dict[str, Any]] = []
+        for step in steps:
+            serialized_steps.append(
+                {
+                    "index": step.index,
+                    "label": step.label,
+                    "temperature": step.temperature,
+                    "duration": step.duration,
+                    "ramp_rate": step.ramp_rate,
+                }
+            )
+        return {
+            "metadata": {
+                "name": protocol.metadata.name,
+                "description": protocol.metadata.description,
+                "author": protocol.metadata.author,
+                "version": protocol.metadata.version,
+            },
+            "settings": {
+                "lid_temperature": protocol.settings.lid_temperature,
+                "volume": protocol.settings.volume,
+            },
+            "schedule": encode_schedule_entries(protocol.schedule),
+            "steps": serialized_steps,
+            "step_count": len(serialized_steps),
+        }
+
     async def start_run(
         self,
         protocol_text: str,
-        output_directory: str,
+        output_directory: Optional[str],
         confirm_reuse: bool,
     ) -> RuntimeState:
         """Start protocol execution and log outputs to a user-selected directory."""
@@ -275,14 +352,21 @@ class ThermocyclerService:
         assert self._run_task is None
         protocol = parse_protocol_yaml(protocol_text)
         steps = flatten_schedule(protocol)
-        log_directory = ensure_directory_path(output_directory)
-        if self._recent_dirs.contains(log_directory):
-            assert confirm_reuse
-        self._recent_dirs.add(log_directory)
-        self._open_log_directory(log_directory, protocol_text)
+        self._close_log_file()
+        self._state.run_log_directory = ""
+        self._run_start_timestamp = None
+        self._plot_times = []
+        self._plot_block = []
+        self._plot_lid = []
+        if output_directory is not None and output_directory.strip() != "":
+            log_directory = ensure_directory_path(output_directory)
+            if self._recent_dirs.contains(log_directory):
+                assert confirm_reuse
+            self._recent_dirs.add(log_directory)
+            self._open_log_directory(log_directory, protocol_text)
+            self._state.run_log_directory = str(log_directory)
         self._state.run_status = "running"
         self._state.run_name = protocol.metadata.name
-        self._state.run_log_directory = str(log_directory)
         self._state.current_step_index = 0
         self._state.current_step_label = ""
         self._state.total_steps = len(steps)
@@ -325,8 +409,15 @@ class ThermocyclerService:
     async def _poll_loop(self) -> None:
         """Background polling loop for telemetry refresh."""
         while True:
-            if self._state.connected and not self._poll_paused:
-                await self._sample_once(write_log=False)
+            if (
+                self._state.connected
+                and not self._poll_paused
+                and time.monotonic() >= self._poll_pause_until_mono
+            ):
+                try:
+                    await self._sample_once(write_log=False)
+                except Exception:
+                    pass
             await asyncio.sleep(self._poll_interval_seconds)
 
     async def _run_protocol(self, protocol: PCRProtocol, steps: list[ExecutableStep]) -> None:
@@ -344,11 +435,18 @@ class ThermocyclerService:
                 hold_time: Optional[float] = None
                 if step.duration > 0:
                     hold_time = float(step.duration)
+                ramp_rate = None
+                ramp_rate_max = False
+                if step.ramp_rate == "max":
+                    ramp_rate_max = True
+                else:
+                    ramp_rate = float(step.ramp_rate)
                 await self._io.set_plate_temperature(
                     temp=step.temperature,
                     hold_time=hold_time,
                     volume=protocol.settings.volume,
-                    ramp_rate=None,
+                    ramp_rate=ramp_rate,
+                    ramp_rate_max=ramp_rate_max,
                 )
                 if step.duration == -1:
                     while not self._stop_requested:
@@ -374,11 +472,19 @@ class ThermocyclerService:
 
     async def _sample_once(self, write_log: bool) -> None:
         """Collect one telemetry sample and update state/log output."""
+        timestamp_value = time.time()
+        previous_block_current = self._state.block_current
+        previous_block_timestamp = self._last_block_sample_timestamp
         plate = await self._io.get_plate_temperature()
         lid = await self._io.get_lid_temperature()
         lid_status = await self._io.get_lid_status()
         self._update_temperatures(plate, lid, lid_status)
-        self._append_telemetry()
+        self._update_block_ramp(
+            timestamp_value=timestamp_value,
+            previous_block_current=previous_block_current,
+            previous_block_timestamp=previous_block_timestamp,
+        )
+        self._append_telemetry(timestamp_value)
         if write_log:
             self._append_log_row()
         await self._publish_state()
@@ -397,14 +503,15 @@ class ThermocyclerService:
         self._state.lid_target = lid.target
         self._state.lid_status = lid_status
 
-    def _append_telemetry(self) -> None:
+    def _append_telemetry(self, timestamp_value: float) -> None:
         """Append current state as one telemetry point."""
         self._telemetry.append(
             TelemetryPoint(
-                timestamp=time.time(),
+                timestamp=timestamp_value,
                 block_current=self._state.block_current,
                 block_target=self._state.block_target,
                 block_hold=self._state.block_hold,
+                block_ramp_c_per_s=self._state.block_ramp_c_per_s,
                 lid_current=self._state.lid_current,
                 lid_target=self._state.lid_target,
                 lid_status=self._state.lid_status,
@@ -413,6 +520,29 @@ class ThermocyclerService:
                 step_label=self._state.current_step_label,
             )
         )
+
+    def _update_block_ramp(
+        self,
+        timestamp_value: float,
+        previous_block_current: Optional[float],
+        previous_block_timestamp: Optional[float],
+    ) -> None:
+        """Compute measured block ramp speed from consecutive temperature samples."""
+        block_current = self._state.block_current
+        if (
+            block_current is None
+            or previous_block_current is None
+            or previous_block_timestamp is None
+        ):
+            self._state.block_ramp_c_per_s = None
+            self._last_block_sample_timestamp = timestamp_value
+            return
+        elapsed = timestamp_value - previous_block_timestamp
+        if elapsed <= 0:
+            self._last_block_sample_timestamp = timestamp_value
+            return
+        self._state.block_ramp_c_per_s = abs(block_current - previous_block_current) / elapsed
+        self._last_block_sample_timestamp = timestamp_value
 
     async def _publish_state(self) -> None:
         """Publish latest state to all subscribers."""
@@ -429,7 +559,7 @@ class ThermocyclerService:
         csv_path = log_directory / "thermocycler_log.csv"
         self._log_file = csv_path.open("w", encoding="utf-8")
         self._log_file.write(
-            "timestamp,block_current,block_target,block_hold,lid_current,lid_target,lid_status,run_status,step_index,step_label\n"
+            "timestamp,block_current,block_target,block_hold,block_ramp_c_per_s,lid_current,lid_target,lid_status,run_status,step_index,step_label\n"
         )
         self._log_file.flush()
         self._run_start_timestamp = time.time()
@@ -448,6 +578,7 @@ class ThermocyclerService:
             f"{self._state.block_current},"
             f"{self._state.block_target},"
             f"{self._state.block_hold},"
+            f"{self._state.block_ramp_c_per_s},"
             f"{self._state.lid_current},"
             f"{self._state.lid_target},"
             f"{self._state.lid_status},"

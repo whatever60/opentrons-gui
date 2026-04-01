@@ -26,6 +26,7 @@ class RuntimeState:
     serial: str
     current_temp: Optional[float]
     target_temp: Optional[float]
+    control_target_temp: Optional[float]
     status: str
     session_active: bool
     log_directory: str
@@ -56,6 +57,7 @@ class TemperatureModuleService:
             serial="",
             current_temp=None,
             target_temp=None,
+            control_target_temp=None,
             status="idle",
             session_active=False,
             log_directory="",
@@ -72,6 +74,13 @@ class TemperatureModuleService:
     async def connect(self, port: str) -> RuntimeState:
         """Connect to module and start periodic telemetry polling."""
         info = await self._io.connect(port)
+        model_text = info.model.lower()
+        serial_text = info.serial.lower()
+        if "temp" not in model_text and not serial_text.startswith("tdv"):
+            await self._io.disconnect()
+            raise ValueError(
+                f"Selected port {port} does not look like a Temperature Module device."
+            )
         self._state.connected = True
         self._state.port = port
         self._state.model = info.model
@@ -95,6 +104,7 @@ class TemperatureModuleService:
         self._state.port = ""
         self._state.current_temp = None
         self._state.target_temp = None
+        self._state.control_target_temp = None
         self._state.status = "idle"
         await self._publish_state()
         return self._state
@@ -108,17 +118,20 @@ class TemperatureModuleService:
         """Start a new logging session or update target in an active session."""
         assert self._state.connected
         if not self._state.session_active:
-            assert output_directory is not None
-            log_dir = ensure_directory_path(output_directory)
-            if self._recent_dirs.contains(log_dir):
-                assert confirm_reuse
-            self._recent_dirs.add(log_dir)
-            self._state.log_directory = str(log_dir)
-            self._open_log_file(log_dir / "temperature_module_log.csv")
+            self._close_log_file()
+            self._state.log_directory = ""
+            if output_directory is not None and output_directory.strip() != "":
+                log_dir = ensure_directory_path(output_directory)
+                if self._recent_dirs.contains(log_dir):
+                    assert confirm_reuse
+                self._recent_dirs.add(log_dir)
+                self._state.log_directory = str(log_dir)
+                self._open_log_file(log_dir / "temperature_module_log.csv")
             self._session_start_timestamp = time.time()
             self._session_plot_times = []
             self._session_plot_temps = []
             self._state.session_active = True
+        self._state.control_target_temp = target_temperature
         await self._io.set_temperature(target_temperature)
         await self._sample_once(write_log=self._state.session_active)
         return self._state
@@ -133,6 +146,7 @@ class TemperatureModuleService:
         self._close_log_file()
         self._session_start_timestamp = None
         self._state.session_active = False
+        self._state.control_target_temp = None
         await self._publish_state()
         return self._state
 
@@ -146,6 +160,7 @@ class TemperatureModuleService:
             "serial": self._state.serial,
             "current_temp": self._state.current_temp,
             "target_temp": self._state.target_temp,
+            "control_target_temp": self._state.control_target_temp,
             "status": self._state.status,
             "session_active": self._state.session_active,
             "log_directory": self._state.log_directory,
@@ -181,7 +196,10 @@ class TemperatureModuleService:
         """Poll module telemetry continuously while connected."""
         while True:
             if self._state.connected:
-                await self._sample_once(write_log=self._state.session_active)
+                try:
+                    await self._sample_once(write_log=self._state.session_active)
+                except Exception:
+                    pass
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
 
     async def _sample_once(self, write_log: bool) -> None:

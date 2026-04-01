@@ -19,6 +19,9 @@
           <button id="refreshPortsButton">Refresh Ports</button>
           <span id="portsSummary"></span>
         </div>
+        <p class="hint">
+          In browser-local mode, Connect auto-selects from already granted devices, and opens the USB picker only when needed.
+        </p>
       </section>
 
       <section class="panel panel-wide">
@@ -41,6 +44,7 @@
           <div><strong>Lid:</strong> <span id="tcLidStatus">unknown</span></div>
           <div><strong>Block Current:</strong> <span id="tcBlockCurrent">-</span></div>
           <div><strong>Block Target:</strong> <span id="tcBlockTarget">-</span></div>
+          <div><strong>Block Ramp (C/s):</strong> <span id="tcBlockRampMeasured">-</span></div>
           <div><strong>Lid Current:</strong> <span id="tcLidCurrent">-</span></div>
           <div><strong>Lid Target:</strong> <span id="tcLidTarget">-</span></div>
           <div><strong>Run Status:</strong> <span id="tcRunStatus">idle</span></div>
@@ -51,32 +55,62 @@
           <label>Block Temp (C)<input id="tcBlockTempInput" type="number" step="0.1" value="30" /></label>
           <label>Hold (sec)<input id="tcBlockHoldInput" type="number" step="1" value="30" /></label>
           <label>Volume (uL)<input id="tcBlockVolumeInput" type="number" step="0.1" value="20" /></label>
-          <label>Ramp Rate<input id="tcBlockRampInput" type="number" step="0.1" value="" /></label>
-          <button type="submit">Set Block</button>
+          <label>Ramp Rate (C/s)<input id="tcBlockRampInput" type="number" step="0.1" value="" /></label>
+          <button type="submit">Apply Manual Hold</button>
+          <button id="tcStopBlockButton" type="button">Stop Block</button>
         </form>
+        <p class="hint">
+          Ramp rate is optional. If blank, no `M566` command is sent and firmware/default behavior is used.
+          A quieter manual hold usually starts around `0.2-0.5 C/s`.
+        </p>
 
         <form id="tcLidForm" class="form-grid">
           <label>Lid Temp (C)<input id="tcLidTempInput" type="number" step="0.1" value="105" /></label>
           <button type="submit">Set Lid</button>
+          <button id="tcStopLidButton" type="button">Stop Lid</button>
         </form>
 
-        <div class="row">
-          <input id="tcProtocolFileInput" type="text" placeholder="protocol.yaml" />
-          <button id="tcProtocolTemplateButton">New Template</button>
-          <button id="tcProtocolValidateButton">Validate</button>
-          <button id="tcProtocolSaveButton">Save</button>
-          <button id="tcProtocolLoadButton">Load</button>
-          <select id="tcProtocolSelect"></select>
+        <h3>PCR Program Builder</h3>
+        <div class="form-grid">
+          <label>Name<input id="tcMetaNameInput" type="text" value="Standard 3-Step PCR" /></label>
+          <label>Description<input id="tcMetaDescriptionInput" type="text" value="Generic amplification protocol" /></label>
+          <label>Author<input id="tcMetaAuthorInput" type="text" value="opentrons-gui" /></label>
+          <label>Version<input id="tcMetaVersionInput" type="text" value="v1.0.0" /></label>
+          <label>Lid Temp (C)<input id="tcSettingLidTempInput" type="number" step="0.1" value="105" /></label>
+          <label>Volume (uL)<input id="tcSettingVolumeInput" type="number" step="0.1" value="20" /></label>
         </div>
-        <textarea id="tcProtocolEditor" spellcheck="false"></textarea>
         <div class="row">
-          <input id="tcOutputDirInput" type="text" placeholder="/path/to/log/folder" />
+          <button id="tcProtocolLoadButton">Load</button>
+          <input id="tcProtocolFileInput" type="text" placeholder="protocol.yaml" />
+          <button id="tcProtocolSaveButton">Save</button>
+          <button id="tcProtocolSaveAsButton">Save As</button>
+          <button id="tcProtocolTemplateButton">Reset</button>
+          <button id="tcProtocolValidateButton">Validate</button>
+        </div>
+        <div class="steps-table-wrap">
+          <table id="tcStepsTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Label</th>
+                <th>Temp (C)</th>
+                <th>Duration (sec)</th>
+                <th>Repeat</th>
+                <th>Ramp (C/s or max)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="tcStepsBody"></tbody>
+          </table>
+        </div>
+        <div class="row">
+          <input id="tcOutputDirInput" type="text" placeholder="/path/to/log/folder (optional)" />
           <button id="tcSelectOutputDirButton">Select Folder</button>
           <button id="tcRunStartButton">Start Program</button>
           <button id="tcRunStopButton">Stop Program</button>
         </div>
         <div id="tcValidationOutput" class="output"></div>
-        <canvas id="tcChart" width="1200" height="320"></canvas>
+        <canvas id="tcChart" class="chart-canvas" aria-label="Thermocycler temperature chart"></canvas>
       </section>
 
       <section class="panel panel-wide">
@@ -95,19 +129,24 @@
           <div><strong>Serial:</strong> <span id="tmSerial">-</span></div>
           <div><strong>Status:</strong> <span id="tmStatus">idle</span></div>
           <div><strong>Current Temp:</strong> <span id="tmCurrentTemp">-</span></div>
-          <div><strong>Target Temp:</strong> <span id="tmTargetTemp">-</span></div>
+          <div><strong>Firmware Target Temp:</strong> <span id="tmTargetTemp">-</span></div>
+          <div><strong>Requested Target Temp:</strong> <span id="tmControlTargetTemp">-</span></div>
           <div><strong>Session Active:</strong> <span id="tmSessionActive">false</span></div>
           <div><strong>Session Log Dir:</strong> <span id="tmLogDir">-</span></div>
         </div>
+        <p class="hint">
+          Firmware Target = module-reported active setpoint (`M105 T`). Requested Target = your final desired
+          target from this UI.
+        </p>
 
         <div class="row">
           <input id="tmTargetInput" type="number" step="0.1" value="30" />
-          <input id="tmOutputDirInput" type="text" placeholder="/path/to/session/log/folder" />
+          <input id="tmOutputDirInput" type="text" placeholder="/path/to/session/log/folder (optional)" />
           <button id="tmSelectOutputDirButton">Select Folder</button>
           <button id="tmStartButton">Start / Update Target</button>
           <button id="tmStopButton">Stop Session</button>
         </div>
-        <canvas id="tmChart" width="1200" height="320"></canvas>
+        <canvas id="tmChart" class="chart-canvas" aria-label="Temperature module chart"></canvas>
       </section>
 
       <section class="panel panel-wide">

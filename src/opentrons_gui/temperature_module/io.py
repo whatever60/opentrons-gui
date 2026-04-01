@@ -95,7 +95,7 @@ class TemperatureModuleIO:
 
     async def set_temperature(self, celsius: float) -> None:
         """Set module target temperature."""
-        await self._send_command(f"M104 S{celsius:.1f}")
+        await self._send_command(f"M104 S{celsius:.2f}")
 
     async def get_temperature(self) -> TemperatureReading:
         """Read current and target temperatures."""
